@@ -169,18 +169,23 @@ fun FoldersScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val hasAppsScript = folders.any { !it.appsScriptUrl.isNullOrBlank() }
+            val hasWriteAny = apiKeyState.hasDefaultWriteToken || hasAppsScript ||
+                folders.any { !it.oauthTokenOverride.isNullOrBlank() }
+            val isLiveAny = apiKeyState.isLiveMode || hasAppsScript
+
             item {
                 LibraryHeroCard(
                     folderCount = folders.size,
                     driveCount = driveLabels.size,
                     mediaCount = mediaCount,
                     fileCount = fileCount,
-                    hasWriteToken = apiKeyState.hasDefaultWriteToken || folders.any { !it.oauthTokenOverride.isNullOrBlank() },
-                    isLiveMode = apiKeyState.isLiveMode
+                    hasWriteToken = hasWriteAny,
+                    isLiveMode = isLiveAny
                 )
             }
 
-            if (!apiKeyState.isLiveMode) {
+            if (!isLiveAny) {
                 item {
                     PreviewModeNoticeCard(onConfigureClick = onOpenSettings)
                 }

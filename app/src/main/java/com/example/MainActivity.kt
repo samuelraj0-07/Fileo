@@ -231,10 +231,14 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
                                 )
                             },
                             actions = {
+                                val hasAppsScript = allFolders.any { !it.appsScriptUrl.isNullOrBlank() }
+                                val isLiveAny = apiKeyState.isLiveMode || hasAppsScript
+                                val hasWriteAny = apiKeyState.hasDefaultWriteToken || hasAppsScript ||
+                                    allFolders.any { !it.oauthTokenOverride.isNullOrBlank() }
                                 Surface(
                                     onClick = { vm.openSettings() },
                                     shape = CircleShape,
-                                    color = if (apiKeyState.isLiveMode) {
+                                    color = if (isLiveAny) {
                                         MaterialTheme.colorScheme.tertiaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.secondaryContainer
@@ -249,13 +253,13 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (apiKeyState.isLiveMode) {
+                                            imageVector = if (isLiveAny) {
                                                 Icons.Rounded.CloudDone
                                             } else {
                                                 Icons.Rounded.Visibility
                                             },
                                             contentDescription = null,
-                                            tint = if (apiKeyState.isLiveMode) {
+                                            tint = if (isLiveAny) {
                                                 MaterialTheme.colorScheme.onTertiaryContainer
                                             } else {
                                                 MaterialTheme.colorScheme.onSecondaryContainer
@@ -264,14 +268,14 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
                                         )
                                         Text(
                                             text = when {
-                                                apiKeyState.hasDefaultWriteToken -> "Live R/W"
-                                                apiKeyState.isLiveMode -> "Live Read"
+                                                hasWriteAny -> "Live R/W"
+                                                isLiveAny -> "Live Read"
                                                 else -> stringResource(R.string.badge_preview_mode)
                                             },
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.Medium
                                             ),
-                                            color = if (apiKeyState.isLiveMode) {
+                                            color = if (isLiveAny) {
                                                 MaterialTheme.colorScheme.onTertiaryContainer
                                             } else {
                                                 MaterialTheme.colorScheme.onSecondaryContainer

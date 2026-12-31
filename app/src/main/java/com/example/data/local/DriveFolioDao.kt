@@ -1,10 +1,9 @@
 package com.example.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -18,10 +17,10 @@ interface DriveFolioDao {
     @Query("SELECT * FROM linked_folders WHERE folderId = :folderId LIMIT 1")
     suspend fun getFolderById(folderId: String): FolderEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertFolder(folder: FolderEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertFolders(folders: List<FolderEntity>)
 
     @Query(
@@ -92,10 +91,10 @@ interface DriveFolioDao {
     @Query("SELECT * FROM drive_items WHERE itemId = :itemId LIMIT 1")
     suspend fun getItemById(itemId: String): DriveItemEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertItem(item: DriveItemEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertItems(items: List<DriveItemEntity>)
 
     @Query("UPDATE drive_items SET name = :newName, modifiedTime = :modifiedTime, modifiedTimestamp = :modifiedTimestamp WHERE itemId = :itemId")
