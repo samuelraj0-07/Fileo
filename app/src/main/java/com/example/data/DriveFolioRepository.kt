@@ -568,7 +568,7 @@ class DriveFolioRepository(
             ?: return Result.failure(IllegalStateException("Source folder not found."))
 
         if (item.isSample || rootFolder.isSample) {
-            dao.renameItem(item.itemId, cleanName, currentIsoUtc(), System.currentTimeMillis())
+            dao.renameItem(item.rootFolderId, item.itemId, cleanName, currentIsoUtc(), System.currentTimeMillis())
             return Result.success(Unit)
         }
 
@@ -581,7 +581,7 @@ class DriveFolioRepository(
                     put("name", cleanName)
                 }
                 appsScriptClient.postAction(scriptUrl, payload)
-                dao.renameItem(item.itemId, cleanName, currentIsoUtc(), System.currentTimeMillis())
+                dao.renameItem(item.rootFolderId, item.itemId, cleanName, currentIsoUtc(), System.currentTimeMillis())
             }
         }
 
@@ -605,7 +605,7 @@ class DriveFolioRepository(
             ?: return Result.failure(IllegalStateException("Source folder not found."))
 
         if (item.isSample || rootFolder.isSample) {
-            dao.deleteItemAndDirectChildren(item.itemId)
+            dao.deleteItemAndDirectChildren(item.rootFolderId, item.itemId)
             recalcFolderStats(item.rootFolderId)
             return Result.success(Unit)
         }
@@ -618,7 +618,7 @@ class DriveFolioRepository(
                     put("id", item.itemId)
                 }
                 appsScriptClient.postAction(scriptUrl, payload)
-                dao.deleteItemAndDirectChildren(item.itemId)
+                dao.deleteItemAndDirectChildren(item.rootFolderId, item.itemId)
                 recalcFolderStats(item.rootFolderId)
             }
         }
@@ -641,7 +641,7 @@ class DriveFolioRepository(
                     fileId = item.itemId
                 )
             }
-            dao.deleteItemAndDirectChildren(item.itemId)
+            dao.deleteItemAndDirectChildren(item.rootFolderId, item.itemId)
             recalcFolderStats(item.rootFolderId)
         }
     }

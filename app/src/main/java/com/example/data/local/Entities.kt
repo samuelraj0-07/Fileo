@@ -44,6 +44,7 @@ data class FolderEntity(
 
 @Entity(
     tableName = "drive_items",
+    primaryKeys = ["rootFolderId", "itemId"],
     foreignKeys = [
         ForeignKey(
             entity = FolderEntity::class,
@@ -59,7 +60,7 @@ data class FolderEntity(
     ]
 )
 data class DriveItemEntity(
-    @PrimaryKey val itemId: String,
+    val itemId: String,
     val rootFolderId: String,
     val parentFolderId: String,
     val name: String,

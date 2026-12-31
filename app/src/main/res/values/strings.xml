@@ -63,6 +63,9 @@
     <!-- Gallery Screen -->
     <string name="gallery_title">Unified Gallery</string>
     <string name="filter_all_folders">All Folders</string>
+    <string name="filter_all_media">All</string>
+    <string name="filter_photos">Photos</string>
+    <string name="filter_videos">Videos</string>
     <string name="empty_gallery_title">No photos or videos yet</string>
     <string name="empty_gallery_body">Add a shared folder containing images or videos to build your unified gallery.</string>
     <string name="cd_video_badge">Video item</string>
@@ -73,6 +76,10 @@
     <string name="action_download">Download</string>
     <string name="action_open">Open</string>
     <string name="action_details">Details</string>
+    <string name="action_play_video">Play Video</string>
+    <string name="action_retry">Retry</string>
+    <string name="video_error_fallback">Could not stream this video directly inside the app (it may be private or too large for direct streaming).</string>
+    <string name="video_sample_notice">Sample preview video — connect a live Drive link to stream real video playback.</string>
 
     <!-- Files Screen -->
     <string name="files_title">Unified Files</string>

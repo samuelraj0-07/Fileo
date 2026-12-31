@@ -176,6 +176,9 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
     val pendingDeleteItem by vm.pendingDeleteItem.collectAsStateWithLifecycle()
     val writeAuthRequiredUrl by vm.writeAuthRequiredUrl.collectAsStateWithLifecycle()
     val galleryFolderFilter by vm.galleryFolderFilter.collectAsStateWithLifecycle()
+    val galleryMediaFilter by vm.galleryMediaFilter.collectAsStateWithLifecycle()
+    val gallerySortField by vm.gallerySortField.collectAsStateWithLifecycle()
+    val gallerySortAscending by vm.gallerySortAscending.collectAsStateWithLifecycle()
     val viewerMediaList by vm.viewerMediaList.collectAsStateWithLifecycle()
     val viewerStartIndex by vm.viewerStartIndex.collectAsStateWithLifecycle()
     val selectedFileForSheet by vm.selectedFileForSheet.collectAsStateWithLifecycle()
@@ -430,8 +433,13 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
                                     folders = allFolders,
                                     mediaItems = filteredMedia,
                                     selectedFolderId = galleryFolderFilter,
+                                    selectedMediaFilter = galleryMediaFilter,
+                                    sortField = gallerySortField,
+                                    sortAscending = gallerySortAscending,
                                     isRefreshing = isRefreshing,
                                     onSelectFolder = { vm.selectGalleryFolderFilter(it) },
+                                    onSelectMediaFilter = { vm.selectGalleryMediaFilter(it) },
+                                    onSelectSort = { vm.selectGallerySort(it) },
                                     onRefresh = { vm.refreshAll() },
                                     onMediaClick = { list, tapped -> vm.openMediaViewer(list, tapped) },
                                     onAddFolderClick = { vm.showAddFolderDialog() }
@@ -462,6 +470,7 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
             mediaItems = viewerMediaList,
             startIndex = viewerStartIndex,
             folderNameLookup = folderNameLookup,
+            activeApiKey = apiKeyState.activeKey,
             onClose = { vm.closeMediaViewer() },
             onShowDetails = { vm.openFileMetadata(it) },
             onOpenExternally = { handleOpenExternal(it.webViewLink) },

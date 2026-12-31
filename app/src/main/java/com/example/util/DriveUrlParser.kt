@@ -70,7 +70,8 @@ object DriveUrlParser {
             val deployId = match?.groupValues?.get(1)
             return if (!deployId.isNullOrBlank()) {
                 val stableId = "gas_${deployId.take(28)}"
-                val cleanUrl = candidate.substringBefore("#")
+                val endpoint = if (uri.path.orEmpty().endsWith("/dev")) "dev" else "exec"
+                val cleanUrl = "https://script.google.com/macros/s/$deployId/$endpoint"
                 DriveUrlParseResult.Valid(
                     folderId = stableId,
                     normalizedUrl = cleanUrl,

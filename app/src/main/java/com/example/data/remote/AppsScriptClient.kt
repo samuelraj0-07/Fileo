@@ -45,7 +45,7 @@ class AppsScriptClient(
                     throw IOException("Apps Script returned HTTP ${response.code}")
                 }
                 if (body.trimStart().startsWith("<")) {
-                    throw IOException("Apps Script returned HTML instead of JSON. Make sure deployment access is set to 'Anyone'.")
+                    throw IOException("Apps Script returned HTML instead of JSON. Check: Services → Drive API is added, Run → doGet succeeds, deployment access is 'Anyone', and URL ends in /exec.")
                 }
                 parseTreeJson(body, rootFolderId)
             }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Info
@@ -44,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.DriveItemEntity
 import com.example.ui.components.DriveThumbnail
+import com.example.ui.components.InAppVideoPlayer
 import com.example.util.DriveFormatters
 
 @Composable
@@ -65,6 +63,7 @@ fun MediaViewerOverlay(
     mediaItems: List<DriveItemEntity>,
     startIndex: Int?,
     folderNameLookup: Map<String, String>,
+    activeApiKey: String,
     onClose: () -> Unit,
     onShowDetails: (DriveItemEntity) -> Unit,
     onOpenExternally: (DriveItemEntity) -> Unit,
@@ -72,15 +71,32 @@ fun MediaViewerOverlay(
 ) {
     if (startIndex == null || mediaItems.isEmpty()) return
 
-    BackHandler(enabled = true) { onClose() }
-
     val safeStart = startIndex.coerceIn(0, mediaItems.lastIndex)
     val pagerState = rememberPagerState(initialPage = safeStart, pageCount = { mediaItems.size })
     var chromeVisible by remember { mutableStateOf(true) }
     var currentPageZoomed by remember { mutableStateOf(false) }
+    var activeVideoKey by remember { mutableStateOf<String?>(null) }
 
     val currentItem = mediaItems.getOrNull(pagerState.currentPage) ?: mediaItems.first()
+    val currentItemKey = "${currentItem.rootFolderId}:${currentItem.itemId}"
+    val isCurrentVideoPlaying = activeVideoKey == currentItemKey && DriveFormatters.isVideo(currentItem.mimeType)
     val sourceFolder = folderNameLookup[currentItem.rootFolderId] ?: "Shared Folder"
+
+    // Reset active video when user swipes to another page
+    LaunchedEffect(currentItemKey) {
+        if (activeVideoKey != null && activeVideoKey != currentItemKey) {
+            activeVideoKey = null
+        }
+    }
+
+    BackHandler(enabled = true) {
+        if (isCurrentVideoPlaying) {
+            activeVideoKey = null
+            chromeVisible = true
+        } else {
+            onClose()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -94,21 +110,38 @@ fun MediaViewerOverlay(
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val item = mediaItems[page]
+            val itemKey = "${item.rootFolderId}:${item.itemId}"
             val isActivePage = page == pagerState.currentPage
-            ZoomableMediaPage(
-                item = item,
-                isActivePage = isActivePage,
-                onTap = { chromeVisible = !chromeVisible },
-                onZoomChanged = { zoomed ->
-                    if (isActivePage) currentPageZoomed = zoomed
-                },
-                onOpenVideo = { onOpenExternally(item) }
-            )
+            val isPlayingHere = isActivePage && activeVideoKey == itemKey && DriveFormatters.isVideo(item.mimeType)
+
+            if (isPlayingHere) {
+                InAppVideoPlayer(
+                    item = item,
+                    activeApiKey = activeApiKey,
+                    isActivePage = isActivePage,
+                    onOpenExternally = { onOpenExternally(item) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                ZoomableMediaPage(
+                    item = item,
+                    isActivePage = isActivePage,
+                    onTap = { chromeVisible = !chromeVisible },
+                    onZoomChanged = { zoomed ->
+                        if (isActivePage) currentPageZoomed = zoomed
+                    },
+                    onPlayVideo = {
+                        currentPageZoomed = false
+                        activeVideoKey = itemKey
+                        chromeVisible = true
+                    }
+                )
+            }
         }
 
         // Top Bar Overlay
         AnimatedVisibility(
-            visible = chromeVisible,
+            visible = chromeVisible || isCurrentVideoPlaying,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -154,13 +187,35 @@ fun MediaViewerOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (isCurrentVideoPlaying) {
+                        IconButton(
+                            onClick = { onOpenExternally(currentItem) },
+                            modifier = Modifier.testTag("viewer_video_top_open_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = stringResource(R.string.cd_open_browser),
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = { onDownload(currentItem) },
+                            modifier = Modifier.testTag("viewer_video_top_download_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = stringResource(R.string.cd_download_file),
+                                tint = Color.White
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Bottom Action Bar Overlay
+        // Bottom Action Bar Overlay (hidden during active video playback so ExoPlayer seek bar has unobstructed space)
         AnimatedVisibility(
-            visible = chromeVisible,
+            visible = chromeVisible && !isCurrentVideoPlaying,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -237,7 +292,7 @@ private fun ZoomableMediaPage(
     isActivePage: Boolean,
     onTap: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
-    onOpenVideo: () -> Unit
+    onPlayVideo: () -> Unit
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -258,10 +313,11 @@ private fun ZoomableMediaPage(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(item.itemId) {
+            .pointerInput(item.rootFolderId, item.itemId) {
                 detectTapGestures(
                     onTap = { onTap() },
                     onDoubleTap = {
+                        if (isVideo) return@detectTapGestures
                         if (scale > 1.1f) {
                             scale = 1f
                             offset = Offset.Zero
@@ -271,7 +327,8 @@ private fun ZoomableMediaPage(
                     }
                 )
             }
-            .pointerInput(item.itemId) {
+            .pointerInput(item.rootFolderId, item.itemId, isVideo) {
+                if (isVideo) return@pointerInput
                 detectTransformGestures { _, pan, zoom, _ ->
                     val newScale = (scale * zoom).coerceIn(1f, 4f)
                     if (newScale > 1.02f) {
@@ -305,18 +362,18 @@ private fun ZoomableMediaPage(
 
         if (isVideo) {
             Surface(
-                onClick = onOpenVideo,
+                onClick = onPlayVideo,
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.65f),
+                color = Color.Black.copy(alpha = 0.72f),
                 modifier = Modifier.testTag("viewer_video_play_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Open video in Drive",
+                        contentDescription = stringResource(R.string.action_play_video),
                         tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )
@@ -324,7 +381,9 @@ private fun ZoomableMediaPage(
                     Text(
                         text = if (!item.videoDurationLabel.isNullOrBlank()) {
                             "Play (${item.videoDurationLabel})"
-                        } else "Open Video",
+                        } else {
+                            stringResource(R.string.action_play_video)
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )

@@ -188,7 +188,7 @@ fun FilesScreen(
                         )
                     }
                 } else {
-                    items(files, key = { it.itemId }) { file ->
+                    items(files, key = { "${it.rootFolderId}:${it.itemId}" }) { file ->
                         UnifiedFileRow(
                             file = file,
                             sourceFolderName = folderNameLookup[file.rootFolderId] ?: "Shared Folder",

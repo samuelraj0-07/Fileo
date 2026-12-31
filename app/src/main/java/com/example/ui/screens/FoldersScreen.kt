@@ -825,7 +825,7 @@ private fun FolderBrowserContent(
                         )
                     }
                 } else {
-                    items(items, key = { it.itemId }) { item ->
+                    items(items, key = { "${it.rootFolderId}:${it.itemId}" }) { item ->
                         FolderContentRow(
                             item = item,
                             canWriteUi = canWriteUi,

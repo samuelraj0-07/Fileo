@@ -42,6 +42,46 @@ enum class FileSortField {
     SIZE
 }
 
+enum class GalleryMediaFilter {
+    ALL,
+    PHOTOS,
+    VIDEOS
+}
+
+enum class GallerySortField {
+    DATE_MODIFIED,
+    NAME,
+    SIZE
+}
+
+internal fun filterAndSortGalleryMedia(
+    media: List<DriveItemEntity>,
+    folderFilter: String?,
+    mediaFilter: GalleryMediaFilter,
+    sortField: GallerySortField,
+    ascending: Boolean
+): List<DriveItemEntity> {
+    val filtered = media.filter { item ->
+        val matchesFolder = folderFilter == null || item.rootFolderId == folderFilter
+        val matchesType = when (mediaFilter) {
+            GalleryMediaFilter.ALL -> true
+            GalleryMediaFilter.PHOTOS -> !DriveFormatters.isVideo(item.mimeType)
+            GalleryMediaFilter.VIDEOS -> DriveFormatters.isVideo(item.mimeType)
+        }
+        matchesFolder && matchesType
+    }
+    val comparator: Comparator<DriveItemEntity> = when (sortField) {
+        GallerySortField.DATE_MODIFIED -> compareBy<DriveItemEntity> { it.modifiedTimestamp }
+            .thenBy { it.name.lowercase() }
+        GallerySortField.NAME -> compareBy<DriveItemEntity> { it.name.lowercase() }
+            .thenBy { it.modifiedTimestamp }
+        GallerySortField.SIZE -> compareBy<DriveItemEntity> { it.sizeBytes ?: -1L }
+            .thenBy { it.name.lowercase() }
+    }
+    val sorted = filtered.sortedWith(comparator)
+    return if (ascending) sorted else sorted.reversed()
+}
+
 data class BreadcrumbEntry(
     val folderId: String,
     val label: String
@@ -124,6 +164,15 @@ class DriveFolioViewModel(
     private val _galleryFolderFilter = MutableStateFlow<String?>(null)
     val galleryFolderFilter: StateFlow<String?> = _galleryFolderFilter.asStateFlow()
 
+    private val _galleryMediaFilter = MutableStateFlow(GalleryMediaFilter.ALL)
+    val galleryMediaFilter: StateFlow<GalleryMediaFilter> = _galleryMediaFilter.asStateFlow()
+
+    private val _gallerySortField = MutableStateFlow(GallerySortField.DATE_MODIFIED)
+    val gallerySortField: StateFlow<GallerySortField> = _gallerySortField.asStateFlow()
+
+    private val _gallerySortAscending = MutableStateFlow(false)
+    val gallerySortAscending: StateFlow<Boolean> = _gallerySortAscending.asStateFlow()
+
     private val _viewerMediaList = MutableStateFlow<List<DriveItemEntity>>(emptyList())
     val viewerMediaList: StateFlow<List<DriveItemEntity>> = _viewerMediaList.asStateFlow()
 
@@ -190,9 +239,12 @@ class DriveFolioViewModel(
 
     val filteredGalleryMedia: StateFlow<List<DriveItemEntity>> = combine(
         allMedia,
-        _galleryFolderFilter
-    ) { media, folderFilter ->
-        if (folderFilter == null) media else media.filter { it.rootFolderId == folderFilter }
+        _galleryFolderFilter,
+        _galleryMediaFilter,
+        _gallerySortField,
+        _gallerySortAscending
+    ) { media, folderFilter, mediaFilter, sortField, ascending ->
+        filterAndSortGalleryMedia(media, folderFilter, mediaFilter, sortField, ascending)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val filteredFiles: StateFlow<List<DriveItemEntity>> = combine(
@@ -542,7 +594,7 @@ class DriveFolioViewModel(
             res.onSuccess {
                 // Keep media viewer list updated if open
                 _viewerMediaList.value = _viewerMediaList.value.map {
-                    if (it.itemId == item.itemId) it.copy(name = newName) else it
+                    if (it.rootFolderId == item.rootFolderId && it.itemId == item.itemId) it.copy(name = newName) else it
                 }
                 _messages.emit(UiMessage.Text("Renamed to \"$newName\"."))
             }.onFailure { err ->
@@ -567,7 +619,9 @@ class DriveFolioViewModel(
         viewModelScope.launch {
             val res = repository.deleteDriveItem(target, moveToTrashOnly)
             res.onSuccess {
-                _viewerMediaList.value = _viewerMediaList.value.filterNot { it.itemId == target.itemId }
+                _viewerMediaList.value = _viewerMediaList.value.filterNot {
+                    it.rootFolderId == target.rootFolderId && it.itemId == target.itemId
+                }
                 if (_viewerMediaList.value.isEmpty()) _viewerStartIndex.value = null
                 val verb = if (moveToTrashOnly) "Moved to trash" else "Deleted"
                 _messages.emit(UiMessage.Text("$verb: \"${target.name}\""))
@@ -646,8 +700,24 @@ class DriveFolioViewModel(
         _galleryFolderFilter.value = folderId
     }
 
+    fun selectGalleryMediaFilter(filter: GalleryMediaFilter) {
+        _galleryMediaFilter.value = filter
+    }
+
+    fun selectGallerySort(field: GallerySortField) {
+        if (_gallerySortField.value == field) {
+            _gallerySortAscending.value = !_gallerySortAscending.value
+        } else {
+            _gallerySortField.value = field
+            // Name defaults A-Z (ascending); Date and Size default newest/largest first (descending).
+            _gallerySortAscending.value = (field == GallerySortField.NAME)
+        }
+    }
+
     fun openMediaViewer(items: List<DriveItemEntity>, tappedItem: DriveItemEntity) {
-        val index = items.indexOfFirst { it.itemId == tappedItem.itemId }.coerceAtLeast(0)
+        val index = items.indexOfFirst {
+            it.rootFolderId == tappedItem.rootFolderId && it.itemId == tappedItem.itemId
+        }.coerceAtLeast(0)
         _viewerMediaList.value = items
         _viewerStartIndex.value = index
     }

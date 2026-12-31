@@ -126,4 +126,44 @@ class DriveFolioDaoTest {
 
         assertTrue(dao.observeItemsInFolder("root_delete", "root_delete").first().isEmpty())
     }
+
+    @Test
+    fun `same itemId in two linked folders stays isolated and never steals rows`() = runBlocking {
+        val sam = FolderEntity(
+            folderId = "gas_sam",
+            customName = "sam",
+            sourceUrl = "https://script.google.com/macros/s/sam/exec"
+        )
+        val hatho = FolderEntity(
+            folderId = "gas_hatho",
+            customName = "hatho",
+            sourceUrl = "https://script.google.com/macros/s/hatho/exec"
+        )
+        dao.upsertFolders(listOf(sam, hatho))
+
+        val samItem = DriveItemEntity(
+            itemId = "shared_photo_1",
+            rootFolderId = "gas_sam",
+            parentFolderId = "gas_sam",
+            name = "IMG_001.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 1024L
+        )
+        val hathoItem = samItem.copy(
+            rootFolderId = "gas_hatho",
+            parentFolderId = "gas_hatho"
+        )
+
+        dao.replaceAllItemsInRoot("gas_sam", listOf(samItem))
+        dao.replaceAllItemsInRoot("gas_hatho", listOf(hathoItem))
+
+        assertEquals(1, dao.observeItemsInFolder("gas_sam", "gas_sam").first().size)
+        assertEquals(1, dao.observeItemsInFolder("gas_hatho", "gas_hatho").first().size)
+        assertEquals(2, dao.observeAllMedia().first().size)
+
+        // Deleting from hatho must leave sam's copy intact.
+        dao.deleteItemAndDirectChildren("gas_hatho", "shared_photo_1")
+        assertEquals(1, dao.observeItemsInFolder("gas_sam", "gas_sam").first().size)
+        assertTrue(dao.observeItemsInFolder("gas_hatho", "gas_hatho").first().isEmpty())
+    }
 }

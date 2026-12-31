@@ -88,8 +88,8 @@ interface DriveFolioDao {
     @Query("SELECT * FROM drive_items")
     fun observeAllItems(): Flow<List<DriveItemEntity>>
 
-    @Query("SELECT * FROM drive_items WHERE itemId = :itemId LIMIT 1")
-    suspend fun getItemById(itemId: String): DriveItemEntity?
+    @Query("SELECT * FROM drive_items WHERE rootFolderId = :rootFolderId AND itemId = :itemId LIMIT 1")
+    suspend fun getItemById(rootFolderId: String, itemId: String): DriveItemEntity?
 
     @Upsert
     suspend fun upsertItem(item: DriveItemEntity)
@@ -97,11 +97,11 @@ interface DriveFolioDao {
     @Upsert
     suspend fun upsertItems(items: List<DriveItemEntity>)
 
-    @Query("UPDATE drive_items SET name = :newName, modifiedTime = :modifiedTime, modifiedTimestamp = :modifiedTimestamp WHERE itemId = :itemId")
-    suspend fun renameItem(itemId: String, newName: String, modifiedTime: String, modifiedTimestamp: Long)
+    @Query("UPDATE drive_items SET name = :newName, modifiedTime = :modifiedTime, modifiedTimestamp = :modifiedTimestamp WHERE rootFolderId = :rootFolderId AND itemId = :itemId")
+    suspend fun renameItem(rootFolderId: String, itemId: String, newName: String, modifiedTime: String, modifiedTimestamp: Long)
 
-    @Query("DELETE FROM drive_items WHERE itemId = :itemId OR parentFolderId = :itemId")
-    suspend fun deleteItemAndDirectChildren(itemId: String)
+    @Query("DELETE FROM drive_items WHERE rootFolderId = :rootFolderId AND (itemId = :itemId OR parentFolderId = :itemId)")
+    suspend fun deleteItemAndDirectChildren(rootFolderId: String, itemId: String)
 
     @Query("DELETE FROM drive_items WHERE rootFolderId = :rootFolderId AND parentFolderId = :parentFolderId")
     suspend fun clearItemsInParent(rootFolderId: String, parentFolderId: String)
