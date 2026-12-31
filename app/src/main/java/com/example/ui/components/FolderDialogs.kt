@@ -74,6 +74,7 @@ fun AddOrRenameFolderDialog(
     onDriveLabelChange: (String) -> Unit,
     onAccessModeChange: (String) -> Unit,
     onOauthTokenChange: (String) -> Unit,
+    onAppsScriptUrlChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit
 ) {
@@ -98,13 +99,13 @@ fun AddOrRenameFolderDialog(
                     OutlinedTextField(
                         value = state.urlInput,
                         onValueChange = onUrlChange,
-                        label = { Text(stringResource(R.string.label_folder_url)) },
-                        placeholder = { Text(stringResource(R.string.hint_folder_url)) },
+                        label = { Text("Folder or Apps Script URL") },
+                        placeholder = { Text("drive.google.com/... or script.google.com/.../exec") },
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
                         isError = state.urlError != null,
                         supportingText = {
                             Text(
-                                text = state.urlError ?: "Paste any folder link from My Drive, Shared With Me, or a Shared Drive.",
+                                text = state.urlError ?: "Paste a Google Apps Script Web App (/exec) URL for full access with no API key, or a Drive folder link.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
@@ -144,7 +145,7 @@ fun AddOrRenameFolderDialog(
                 )
 
                 Text(
-                    text = "Access Level",
+                    text = "Access Method",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -153,9 +154,14 @@ fun AddOrRenameFolderDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
+                        selected = state.accessMode == FolderAccessMode.APPS_SCRIPT,
+                        onClick = { onAccessModeChange(FolderAccessMode.APPS_SCRIPT) },
+                        label = { Text("Apps Script") }
+                    )
+                    FilterChip(
                         selected = state.accessMode == FolderAccessMode.EDITOR_LINK,
                         onClick = { onAccessModeChange(FolderAccessMode.EDITOR_LINK) },
-                        label = { Text("Full Edit") }
+                        label = { Text("OAuth Edit") }
                     )
                     FilterChip(
                         selected = state.accessMode == FolderAccessMode.SHARED_DRIVE,
@@ -169,7 +175,25 @@ fun AddOrRenameFolderDialog(
                     )
                 }
 
-                if (state.accessMode != FolderAccessMode.READ_ONLY) {
+                if (state.accessMode == FolderAccessMode.APPS_SCRIPT) {
+                    OutlinedTextField(
+                        value = state.appsScriptUrlInput,
+                        onValueChange = onAppsScriptUrlChange,
+                        label = { Text("Apps Script Web App URL") },
+                        placeholder = { Text("https://script.google.com/macros/s/.../exec") },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        supportingText = {
+                            Text(
+                                text = "Runs as your Google account—no API key or expiring OAuth token needed.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("folder_apps_script_input")
+                    )
+                } else if (state.accessMode != FolderAccessMode.READ_ONLY) {
                     OutlinedTextField(
                         value = state.oauthTokenInput,
                         onValueChange = onOauthTokenChange,

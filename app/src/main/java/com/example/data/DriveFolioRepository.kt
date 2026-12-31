@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import com.example.BuildConfig
 import com.example.data.local.DriveFolioDao
 import com.example.data.local.DriveItemEntity
@@ -10,6 +11,7 @@ import com.example.data.local.FolderAccessMode
 import com.example.data.local.FolderEntity
 import com.example.data.local.FolderSyncStatus
 import com.example.data.local.SettingsDataStore
+import com.example.data.remote.AppsScriptClient
 import com.example.data.remote.CreateFolderRequest
 import com.example.data.remote.DriveFileDto
 import com.example.data.remote.GoogleDriveApiService
@@ -53,12 +55,13 @@ data class ApiKeyState(
 }
 
 class WriteAuthRequiredException(val folderWebUrl: String?) :
-    IllegalStateException("OAuth 2.0 access token required for Drive API write operations.")
+    IllegalStateException("OAuth 2.0 access token or Apps Script Web App required for Drive API writes.")
 
 class DriveFolioRepository(
     private val dao: DriveFolioDao,
     private val settingsDataStore: SettingsDataStore,
-    private val apiService: GoogleDriveApiService
+    private val apiService: GoogleDriveApiService,
+    private val appsScriptClient: AppsScriptClient = AppsScriptClient()
 ) {
     private val buildConfigKey: String
         get() {
@@ -148,30 +151,35 @@ class DriveFolioRepository(
         customName: String,
         driveLabel: String,
         accessMode: String,
-        oauthTokenOverride: String?
+        oauthTokenOverride: String?,
+        appsScriptUrl: String?
     ): Result<Unit> {
         val existing = dao.getFolderById(folderId)
         if (existing != null) {
             return Result.failure(IllegalStateException("DUPLICATE"))
         }
 
+        val cleanScriptUrl = appsScriptUrl?.trim()?.takeIf { it.isNotBlank() }
         val cleanToken = oauthTokenOverride?.trim()?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotBlank() }
         val activeToken = cleanToken ?: settingsDataStore.getDefaultOauthToken()
         val activeKey = resolveActiveApiKey()
-        val hasCreds = activeToken.isNotBlank() || activeKey.isNotBlank()
+        val hasCreds = cleanScriptUrl != null || activeToken.isNotBlank() || activeKey.isNotBlank()
 
+        val effectiveMode = if (cleanScriptUrl != null) FolderAccessMode.APPS_SCRIPT else accessMode
         val initialStatus = if (!hasCreds) FolderSyncStatus.PREVIEW else FolderSyncStatus.SYNCING
+
         val folder = FolderEntity(
             folderId = folderId,
             customName = customName.trim(),
             sourceUrl = normalizedUrl,
-            driveLabel = driveLabel.trim().ifEmpty { "Shared Drive" },
-            accessMode = accessMode,
+            driveLabel = driveLabel.trim().ifEmpty { if (cleanScriptUrl != null) "Apps Script" else "Shared Drive" },
+            accessMode = effectiveMode,
             oauthTokenOverride = cleanToken,
+            appsScriptUrl = cleanScriptUrl,
             isSample = false,
             syncStatus = initialStatus,
             errorMessage = if (!hasCreds) {
-                "Add a Drive API key (read) or OAuth 2.0 access token (read/write) in Settings or this folder's options."
+                "Add a Drive API key (read), OAuth token (read/write), or an Apps Script Web App URL."
             } else null,
             createdAt = System.currentTimeMillis()
         )
@@ -188,15 +196,19 @@ class DriveFolioRepository(
         newName: String,
         driveLabel: String,
         accessMode: String,
-        oauthTokenOverride: String?
+        oauthTokenOverride: String?,
+        appsScriptUrl: String?
     ) {
+        val cleanScriptUrl = appsScriptUrl?.trim()?.takeIf { it.isNotBlank() }
         val cleanToken = oauthTokenOverride?.trim()?.removePrefix("Bearer ")?.trim()?.takeIf { it.isNotBlank() }
+        val effectiveMode = if (cleanScriptUrl != null) FolderAccessMode.APPS_SCRIPT else accessMode
         dao.updateFolderSettings(
             folderId = folderId,
             newName = newName.trim(),
             driveLabel = driveLabel.trim().ifEmpty { "Shared Drive" },
-            accessMode = accessMode,
-            oauthTokenOverride = cleanToken
+            accessMode = effectiveMode,
+            oauthTokenOverride = cleanToken,
+            appsScriptUrl = cleanScriptUrl
         )
     }
 
@@ -210,14 +222,15 @@ class DriveFolioRepository(
         val activeKey = resolveActiveApiKey()
         for (folder in folders) {
             if (folder.isSample) continue
-            val hasCreds = !folder.oauthTokenOverride.isNullOrBlank() ||
+            val hasCreds = !folder.appsScriptUrl.isNullOrBlank() ||
+                !folder.oauthTokenOverride.isNullOrBlank() ||
                 defaultToken.isNotBlank() ||
                 activeKey.isNotBlank()
             if (!hasCreds) {
                 dao.upsertFolder(
                     folder.copy(
                         syncStatus = FolderSyncStatus.PREVIEW,
-                        errorMessage = "Configure an API key or OAuth token in Settings to sync."
+                        errorMessage = "Configure an Apps Script URL, API key, or OAuth token to sync."
                     )
                 )
             } else {
@@ -236,13 +249,44 @@ class DriveFolioRepository(
             return Result.success(null)
         }
 
+        // Priority 1: Google Apps Script Web App (bypasses API keys & expiring tokens!)
+        val scriptUrl = rootFolder.appsScriptUrl?.trim().orEmpty()
+        if (scriptUrl.isNotBlank()) {
+            return try {
+                val items = appsScriptClient.fetchTree(scriptUrl, rootFolderId)
+                dao.replaceAllItemsInRoot(rootFolderId, items)
+                val totalSize = items.sumOf { it.sizeBytes ?: 0L }
+                dao.upsertFolder(
+                    rootFolder.copy(
+                        accessMode = FolderAccessMode.APPS_SCRIPT,
+                        syncStatus = FolderSyncStatus.OK,
+                        errorMessage = null,
+                        itemCount = items.size,
+                        totalSizeBytes = totalSize,
+                        lastSyncedAt = System.currentTimeMillis(),
+                        nextPageToken = null
+                    )
+                )
+                Result.success(null)
+            } catch (ex: Exception) {
+                dao.upsertFolder(
+                    rootFolder.copy(
+                        syncStatus = FolderSyncStatus.ERROR_GENERIC,
+                        errorMessage = ex.message ?: "Could not load Apps Script JSON."
+                    )
+                )
+                Result.failure(ex)
+            }
+        }
+
+        // Priority 2: Google Drive API v3 (OAuth Bearer token or public API Key)
         val token = resolveEffectiveOauthToken(rootFolder)
         val apiKey = resolveActiveApiKey()
         if (token.isBlank() && apiKey.isBlank()) {
             dao.upsertFolder(
                 rootFolder.copy(
                     syncStatus = FolderSyncStatus.PREVIEW,
-                    errorMessage = "Configure a Drive API key or OAuth access token to load live contents."
+                    errorMessage = "Configure an Apps Script URL, Drive API key, or OAuth token to load live contents."
                 )
             )
             return Result.success(null)
@@ -295,17 +339,12 @@ class DriveFolioRepository(
                 else -> FolderSyncStatus.ERROR_GENERIC
             }
             val friendlyMsg = when (http.code()) {
-                401 -> "OAuth token expired or invalid (HTTP 401). Update your Bearer token for this drive in Settings or folder options."
-                403 -> "Access denied (HTTP 403). Make sure the link is shared with your account or publicly ('Anyone with the link')."
-                404 -> "Folder not found (HTTP 404). Verify the link and ensure supportsAllDrives access."
+                401 -> "OAuth token expired or invalid (HTTP 401). Update your Bearer token or use an Apps Script URL."
+                403 -> "Access denied (HTTP 403). Make sure the folder is shared publicly or connect via Apps Script."
+                404 -> "Folder not found (HTTP 404). Verify the link and Shared Drive access."
                 else -> "Google Drive returned HTTP ${http.code()}."
             }
-            dao.upsertFolder(
-                rootFolder.copy(
-                    syncStatus = status,
-                    errorMessage = friendlyMsg
-                )
-            )
+            dao.upsertFolder(rootFolder.copy(syncStatus = status, errorMessage = friendlyMsg))
             Result.failure(http)
         } catch (io: IOException) {
             dao.upsertFolder(
@@ -328,14 +367,13 @@ class DriveFolioRepository(
         val rootFolder = dao.getFolderById(rootFolderId) ?: return Result.failure(IllegalStateException("Folder not found."))
 
         if (rootFolder.isSample) {
-            val nowIso = currentIsoUtc()
             val newItem = DriveItemEntity(
                 itemId = "sample_sub_${UUID.randomUUID().toString().take(8)}",
                 rootFolderId = rootFolderId,
                 parentFolderId = parentFolderId,
                 name = cleanName,
                 mimeType = DRIVE_FOLDER_MIME,
-                modifiedTime = nowIso,
+                modifiedTime = currentIsoUtc(),
                 modifiedTimestamp = System.currentTimeMillis(),
                 driveId = rootFolder.driveId,
                 canEdit = true,
@@ -347,6 +385,38 @@ class DriveFolioRepository(
             dao.upsertItem(newItem)
             recalcFolderStats(rootFolderId)
             return Result.success(Unit)
+        }
+
+        // Apps Script write path
+        val scriptUrl = rootFolder.appsScriptUrl?.trim().orEmpty()
+        if (scriptUrl.isNotBlank()) {
+            return runCatching {
+                val payload = JSONObject().apply {
+                    put("action", "createFolder")
+                    if (parentFolderId != rootFolderId) put("parentId", parentFolderId)
+                    put("name", cleanName)
+                }
+                val res = appsScriptClient.postAction(scriptUrl, payload)
+                val newId = res.id ?: "gas_sub_${UUID.randomUUID().toString().take(8)}"
+                dao.upsertItem(
+                    DriveItemEntity(
+                        itemId = newId,
+                        rootFolderId = rootFolderId,
+                        parentFolderId = parentFolderId,
+                        name = res.name ?: cleanName,
+                        mimeType = DRIVE_FOLDER_MIME,
+                        modifiedTime = res.modifiedTime ?: currentIsoUtc(),
+                        modifiedTimestamp = System.currentTimeMillis(),
+                        webViewLink = "https://drive.google.com/drive/folders/$newId",
+                        canEdit = true,
+                        canRename = true,
+                        canDelete = true,
+                        canAddChildren = true,
+                        isSample = false
+                    )
+                )
+                recalcFolderStats(rootFolderId)
+            }
         }
 
         val token = resolveEffectiveOauthToken(rootFolder)
@@ -389,13 +459,11 @@ class DriveFolioRepository(
         }
         val mimeType = resolver.getType(uri) ?: "application/octet-stream"
 
-        // Take persistable read permission if available for preview thumbnails
         runCatching {
             resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
         if (rootFolder.isSample) {
-            val nowIso = currentIsoUtc()
             val localItem = DriveItemEntity(
                 itemId = "sample_up_${UUID.randomUUID().toString().take(8)}",
                 rootFolderId = rootFolderId,
@@ -403,7 +471,7 @@ class DriveFolioRepository(
                 name = displayName,
                 mimeType = mimeType,
                 sizeBytes = sizeBytes,
-                modifiedTime = nowIso,
+                modifiedTime = currentIsoUtc(),
                 modifiedTimestamp = System.currentTimeMillis(),
                 localContentUri = uri.toString(),
                 driveId = rootFolder.driveId,
@@ -416,6 +484,48 @@ class DriveFolioRepository(
             dao.upsertItem(localItem)
             recalcFolderStats(rootFolderId)
             return@withContext Result.success(localItem)
+        }
+
+        // Apps Script upload path (base64 JSON POST)
+        val scriptUrl = rootFolder.appsScriptUrl?.trim().orEmpty()
+        if (scriptUrl.isNotBlank()) {
+            return@withContext runCatching {
+                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IOException("Could not read selected file.")
+                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val payload = JSONObject().apply {
+                    put("action", "uploadFile")
+                    if (parentFolderId != rootFolderId) put("parentId", parentFolderId)
+                    put("name", displayName)
+                    put("mimeType", mimeType)
+                    put("base64", b64)
+                }
+                val res = appsScriptClient.postAction(scriptUrl, payload)
+                val id = res.id ?: throw IOException("Apps Script upload did not return a file ID.")
+                val entity = DriveItemEntity(
+                    itemId = id,
+                    rootFolderId = rootFolderId,
+                    parentFolderId = parentFolderId,
+                    name = res.name ?: displayName,
+                    mimeType = res.mimeType ?: mimeType,
+                    sizeBytes = res.sizeBytes ?: bytes.size.toLong(),
+                    modifiedTime = res.modifiedTime ?: currentIsoUtc(),
+                    modifiedTimestamp = System.currentTimeMillis(),
+                    thumbnailLink = if (DriveFormatters.isMedia(mimeType)) {
+                        "https://drive.google.com/thumbnail?id=$id&sz=w800"
+                    } else null,
+                    webViewLink = "https://drive.google.com/file/d/$id/view",
+                    webContentLink = "https://drive.google.com/uc?export=download&id=$id",
+                    localContentUri = uri.toString(),
+                    canEdit = true,
+                    canRename = true,
+                    canDelete = true,
+                    isSample = false
+                )
+                dao.upsertItem(entity)
+                recalcFolderStats(rootFolderId)
+                entity
+            }
         }
 
         val token = resolveEffectiveOauthToken(rootFolder)
@@ -462,6 +572,19 @@ class DriveFolioRepository(
             return Result.success(Unit)
         }
 
+        val scriptUrl = rootFolder.appsScriptUrl?.trim().orEmpty()
+        if (scriptUrl.isNotBlank()) {
+            return runCatching {
+                val payload = JSONObject().apply {
+                    put("action", "rename")
+                    put("id", item.itemId)
+                    put("name", cleanName)
+                }
+                appsScriptClient.postAction(scriptUrl, payload)
+                dao.renameItem(item.itemId, cleanName, currentIsoUtc(), System.currentTimeMillis())
+            }
+        }
+
         val token = resolveEffectiveOauthToken(rootFolder)
         if (token.isBlank()) {
             return Result.failure(WriteAuthRequiredException(item.webViewLink ?: rootFolder.sourceUrl))
@@ -485,6 +608,19 @@ class DriveFolioRepository(
             dao.deleteItemAndDirectChildren(item.itemId)
             recalcFolderStats(item.rootFolderId)
             return Result.success(Unit)
+        }
+
+        val scriptUrl = rootFolder.appsScriptUrl?.trim().orEmpty()
+        if (scriptUrl.isNotBlank()) {
+            return runCatching {
+                val payload = JSONObject().apply {
+                    put("action", if (moveToTrashOnly) "trash" else "delete")
+                    put("id", item.itemId)
+                }
+                appsScriptClient.postAction(scriptUrl, payload)
+                dao.deleteItemAndDirectChildren(item.itemId)
+                recalcFolderStats(item.rootFolderId)
+            }
         }
 
         val token = resolveEffectiveOauthToken(rootFolder)

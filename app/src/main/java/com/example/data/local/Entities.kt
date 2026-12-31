@@ -19,6 +19,7 @@ object FolderAccessMode {
     const val READ_ONLY = "READ_ONLY"
     const val EDITOR_LINK = "EDITOR_LINK"
     const val SHARED_DRIVE = "SHARED_DRIVE"
+    const val APPS_SCRIPT = "APPS_SCRIPT"
 }
 
 @Entity(tableName = "linked_folders")
@@ -30,6 +31,7 @@ data class FolderEntity(
     val accessMode: String = FolderAccessMode.EDITOR_LINK,
     val driveId: String? = null,
     val oauthTokenOverride: String? = null,
+    val appsScriptUrl: String? = null,
     val isSample: Boolean = false,
     val syncStatus: String = FolderSyncStatus.OK,
     val errorMessage: String? = null,

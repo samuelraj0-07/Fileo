@@ -471,6 +471,7 @@ fun DriveFolioRoot(vm: DriveFolioViewModel) {
             onDriveLabelChange = { vm.updateDialogDriveLabel(it) },
             onAccessModeChange = { vm.updateDialogAccessMode(it) },
             onOauthTokenChange = { vm.updateDialogOauthToken(it) },
+            onAppsScriptUrlChange = { vm.updateDialogAppsScriptUrl(it) },
             onDismiss = { vm.dismissFolderDialog() },
             onSubmit = { vm.submitFolderDialog() }
         )

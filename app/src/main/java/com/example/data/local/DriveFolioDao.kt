@@ -30,7 +30,8 @@ interface DriveFolioDao {
         SET customName = :newName,
             driveLabel = :driveLabel,
             accessMode = :accessMode,
-            oauthTokenOverride = :oauthTokenOverride
+            oauthTokenOverride = :oauthTokenOverride,
+            appsScriptUrl = :appsScriptUrl
         WHERE folderId = :folderId
         """
     )
@@ -39,7 +40,8 @@ interface DriveFolioDao {
         newName: String,
         driveLabel: String,
         accessMode: String,
-        oauthTokenOverride: String?
+        oauthTokenOverride: String?,
+        appsScriptUrl: String?
     )
 
     @Query("UPDATE linked_folders SET itemCount = :itemCount, totalSizeBytes = :totalSizeBytes WHERE folderId = :folderId")
@@ -105,6 +107,9 @@ interface DriveFolioDao {
     @Query("DELETE FROM drive_items WHERE rootFolderId = :rootFolderId AND parentFolderId = :parentFolderId")
     suspend fun clearItemsInParent(rootFolderId: String, parentFolderId: String)
 
+    @Query("DELETE FROM drive_items WHERE rootFolderId = :rootFolderId")
+    suspend fun clearAllItemsInRoot(rootFolderId: String)
+
     @Query("SELECT COALESCE(SUM(sizeBytes), 0) FROM drive_items WHERE rootFolderId = :rootFolderId")
     suspend fun sumSizeInRoot(rootFolderId: String): Long
 
@@ -118,6 +123,17 @@ interface DriveFolioDao {
         items: List<DriveItemEntity>
     ) {
         clearItemsInParent(rootFolderId, parentFolderId)
+        if (items.isNotEmpty()) {
+            upsertItems(items)
+        }
+    }
+
+    @Transaction
+    suspend fun replaceAllItemsInRoot(
+        rootFolderId: String,
+        items: List<DriveItemEntity>
+    ) {
+        clearAllItemsInRoot(rootFolderId)
         if (items.isNotEmpty()) {
             upsertItems(items)
         }

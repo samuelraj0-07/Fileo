@@ -60,8 +60,9 @@ data class AddFolderDialogState(
     val urlInput: String = "",
     val nameInput: String = "",
     val driveLabelInput: String = "My Drive",
-    val accessMode: String = FolderAccessMode.EDITOR_LINK,
+    val accessMode: String = FolderAccessMode.APPS_SCRIPT,
     val oauthTokenInput: String = "",
+    val appsScriptUrlInput: String = "",
     val urlError: String? = null,
     val nameError: String? = null,
     val isSubmitting: Boolean = false
@@ -274,8 +275,10 @@ class DriveFolioViewModel(
             rootFolder = folder,
             breadcrumbs = listOf(BreadcrumbEntry(folder.folderId, folder.customName))
         )
-        val hasCreds = !folder.oauthTokenOverride.isNullOrBlank() || apiKeyState.value.isLiveMode
-        if (!folder.isSample && hasCreds) {
+        val hasCreds = !folder.appsScriptUrl.isNullOrBlank() ||
+            !folder.oauthTokenOverride.isNullOrBlank() ||
+            apiKeyState.value.isLiveMode
+        if (!folder.isSample && hasCreds && folder.appsScriptUrl.isNullOrBlank()) {
             refreshSingleFolder(folder.folderId, folder.folderId)
         }
     }
@@ -286,7 +289,7 @@ class DriveFolioViewModel(
             breadcrumbs = current.breadcrumbs + BreadcrumbEntry(item.itemId, item.name)
         )
         val hasCreds = !current.rootFolder.oauthTokenOverride.isNullOrBlank() || apiKeyState.value.isLiveMode
-        if (!current.rootFolder.isSample && hasCreds) {
+        if (!current.rootFolder.isSample && current.rootFolder.appsScriptUrl.isNullOrBlank() && hasCreds) {
             refreshSingleFolder(current.rootFolder.folderId, item.itemId)
         }
     }
@@ -325,7 +328,8 @@ class DriveFolioViewModel(
             nameInput = folder.customName,
             driveLabelInput = folder.driveLabel,
             accessMode = folder.accessMode,
-            oauthTokenInput = folder.oauthTokenOverride.orEmpty()
+            oauthTokenInput = folder.oauthTokenOverride.orEmpty(),
+            appsScriptUrlInput = folder.appsScriptUrl.orEmpty()
         )
     }
 
@@ -334,7 +338,13 @@ class DriveFolioViewModel(
     }
 
     fun updateDialogUrl(value: String) {
-        _addDialog.value = _addDialog.value.copy(urlInput = value, urlError = null)
+        val detectedScript = DriveUrlParser.isAppsScriptUrl(value)
+        _addDialog.value = _addDialog.value.copy(
+            urlInput = value,
+            urlError = null,
+            accessMode = if (detectedScript) FolderAccessMode.APPS_SCRIPT else _addDialog.value.accessMode,
+            appsScriptUrlInput = if (detectedScript) value.trim() else _addDialog.value.appsScriptUrlInput
+        )
     }
 
     fun updateDialogName(value: String) {
@@ -353,6 +363,10 @@ class DriveFolioViewModel(
         _addDialog.value = _addDialog.value.copy(oauthTokenInput = value)
     }
 
+    fun updateDialogAppsScriptUrl(value: String) {
+        _addDialog.value = _addDialog.value.copy(appsScriptUrlInput = value)
+    }
+
     fun submitFolderDialog() {
         val dialog = _addDialog.value
         val trimmedName = dialog.nameInput.trim()
@@ -368,7 +382,8 @@ class DriveFolioViewModel(
                     newName = trimmedName,
                     driveLabel = dialog.driveLabelInput,
                     accessMode = dialog.accessMode,
-                    oauthTokenOverride = dialog.oauthTokenInput
+                    oauthTokenOverride = dialog.oauthTokenInput,
+                    appsScriptUrl = dialog.appsScriptUrlInput
                 )
                 _addDialog.value = AddFolderDialogState(isVisible = false)
                 _messages.emit(UiMessage.Text("Updated \"$trimmedName\"."))
@@ -379,8 +394,8 @@ class DriveFolioViewModel(
         val parseResult = DriveUrlParser.parseFolderUrl(dialog.urlInput)
         val urlErr = when (parseResult) {
             is DriveUrlParseResult.Invalid -> when (parseResult.reason) {
-                InvalidReason.EMPTY -> "Paste a Google Drive folder link."
-                InvalidReason.BAD_FORMAT -> "Could not find a valid Drive folder ID. Use a URL like drive.google.com/drive/folders/FOLDER_ID."
+                InvalidReason.EMPTY -> "Paste a Drive folder URL or Apps Script Web App URL."
+                InvalidReason.BAD_FORMAT -> "Use a Drive folder link or script.google.com/macros/s/.../exec URL."
             }
             is DriveUrlParseResult.Valid -> null
         }
@@ -392,6 +407,11 @@ class DriveFolioViewModel(
         }
 
         val valid = parseResult as DriveUrlParseResult.Valid
+        val resolvedScriptUrl = if (valid.isAppsScript) {
+            valid.normalizedUrl
+        } else {
+            dialog.appsScriptUrlInput.trim().takeIf { it.isNotBlank() }
+        }
         _addDialog.value = dialog.copy(isSubmitting = true)
         viewModelScope.launch {
             val result = repository.addFolderLink(
@@ -399,17 +419,20 @@ class DriveFolioViewModel(
                 normalizedUrl = valid.normalizedUrl,
                 customName = trimmedName,
                 driveLabel = dialog.driveLabelInput,
-                accessMode = dialog.accessMode,
-                oauthTokenOverride = dialog.oauthTokenInput
+                accessMode = if (resolvedScriptUrl != null) FolderAccessMode.APPS_SCRIPT else dialog.accessMode,
+                oauthTokenOverride = dialog.oauthTokenInput,
+                appsScriptUrl = resolvedScriptUrl
             )
             result.onSuccess {
                 _addDialog.value = AddFolderDialogState(isVisible = false)
-                val hasCreds = dialog.oauthTokenInput.isNotBlank() || apiKeyState.value.isLiveMode
-                val suffix = if (hasCreds) "" else " (Configure API key or OAuth token to sync)"
+                val hasCreds = !resolvedScriptUrl.isNullOrBlank() ||
+                    dialog.oauthTokenInput.isNotBlank() ||
+                    apiKeyState.value.isLiveMode
+                val suffix = if (hasCreds) "" else " (Add Apps Script URL, API key, or OAuth token to sync)"
                 _messages.emit(UiMessage.Text("Added \"$trimmedName\"$suffix"))
             }.onFailure { err ->
                 val dupMsg = if (err.message == "DUPLICATE") {
-                    "This Drive folder ID is already added."
+                    "This folder/script URL is already added."
                 } else {
                     "Unable to save folder link."
                 }

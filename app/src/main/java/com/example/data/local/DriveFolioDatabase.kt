@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [FolderEntity::class, DriveItemEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class DriveFolioDatabase : RoomDatabase() {
@@ -35,13 +35,19 @@ abstract class DriveFolioDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE linked_folders ADD COLUMN appsScriptUrl TEXT")
+            }
+        }
+
         fun getInstance(context: Context): DriveFolioDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     DriveFolioDatabase::class.java,
                     "drivefolio.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

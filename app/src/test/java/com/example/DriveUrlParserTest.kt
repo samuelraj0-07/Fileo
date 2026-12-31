@@ -71,4 +71,16 @@ class DriveUrlParserTest {
         assertEquals(FileCategory.AUDIO, DriveFormatters.categorize("audio/mpeg", "song.mp3"))
         assertEquals(FileCategory.ARCHIVES, DriveFormatters.categorize("application/zip", "pack.zip"))
     }
+
+    @Test
+    fun parsesAppsScriptWebAppUrl() {
+        val url = "https://script.google.com/macros/s/AKfycbzXWWRjazRJQ51qM_BzJH5TqwimBc/exec"
+        assertTrue(DriveUrlParser.isAppsScriptUrl(url))
+        val result = DriveUrlParser.parseFolderUrl(url)
+        assertTrue(result is DriveUrlParseResult.Valid)
+        val valid = result as DriveUrlParseResult.Valid
+        assertTrue(valid.isAppsScript)
+        assertTrue(valid.folderId.startsWith("gas_"))
+        assertEquals(url, valid.normalizedUrl)
+    }
 }

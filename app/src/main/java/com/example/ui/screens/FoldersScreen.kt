@@ -426,6 +426,7 @@ private fun FolderCard(
         folder.syncStatus == FolderSyncStatus.ERROR_404 ||
         folder.syncStatus == FolderSyncStatus.ERROR_GENERIC
     val accessLabel = when (folder.accessMode) {
+        FolderAccessMode.APPS_SCRIPT -> "Apps Script"
         FolderAccessMode.SHARED_DRIVE -> "Shared Drive"
         FolderAccessMode.EDITOR_LINK -> "Full Edit"
         else -> "Read Only"
