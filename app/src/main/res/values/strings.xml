@@ -1,0 +1,128 @@
+<resources>
+    <string name="app_name">DriveFolio</string>
+    <string name="app_tagline">Multi-Folder Gallery &amp; Files</string>
+
+    <!-- Navigation -->
+    <string name="nav_folders">Folders</string>
+    <string name="nav_gallery">Gallery</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_refresh">Refresh folders</string>
+    <string name="cd_add_folder">Add Google Drive folder link</string>
+
+    <!-- Mode Badges -->
+    <string name="badge_preview_mode">Preview Mode</string>
+    <string name="badge_live_api">Live Drive API</string>
+    <string name="preview_banner_title">VM Preview Mode active</string>
+    <string name="preview_banner_body">Showing sample folders and media so you can browse immediately. Add a Google Drive API key in Settings to sync live public folder links.</string>
+    <string name="action_configure_key">Configure Key</string>
+
+    <!-- Folders Screen -->
+    <string name="folders_hero_title">Your Shared Library</string>
+    <string name="folders_hero_subtitle">Read-only access across linked Google Drive folders</string>
+    <string name="stat_folders">Folders</string>
+    <string name="stat_media">Media</string>
+    <string name="stat_files">Files</string>
+    <string name="section_linked_folders">Linked Folders</string>
+    <string name="empty_folders_title">No folders linked yet</string>
+    <string name="empty_folders_body">Tap the + button below to paste a publicly shared Google Drive folder URL.</string>
+    <string name="empty_subfolder_title">This folder is empty</string>
+    <string name="empty_subfolder_body">Pull down to refresh or check if files are shared publicly.</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_open_in_drive">Open in Drive</string>
+    <string name="action_copy_link">Copy Link</string>
+    <string name="status_inaccessible_403">Private (403)</string>
+    <string name="status_not_found_404">Not Found (404)</string>
+    <string name="status_error">Sync Error</string>
+    <string name="status_sample">Sample</string>
+    <string name="load_more">Load more items</string>
+
+    <!-- Add / Rename Dialog -->
+    <string name="dialog_add_folder_title">Add Drive Folder Link</string>
+    <string name="dialog_rename_folder_title">Rename Folder</string>
+    <string name="label_folder_url">Google Drive Folder URL</string>
+    <string name="hint_folder_url">https://drive.google.com/drive/folders/...</string>
+    <string name="label_folder_name">Custom Display Name</string>
+    <string name="hint_folder_name">e.g., Summer Alps Trip</string>
+    <string name="helper_public_only">Only publicly shared ("Anyone with the link") folders can be read without sign-in.</string>
+    <string name="error_url_required">Paste a Google Drive folder link.</string>
+    <string name="error_url_invalid">Could not find a valid Drive folder ID in this link. Use a URL like drive.google.com/drive/folders/FOLDER_ID.</string>
+    <string name="error_name_required">Enter a display name for this folder.</string>
+    <string name="error_duplicate_folder">This Drive folder ID is already added.</string>
+    <string name="action_add">Add Folder</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Remove</string>
+    <string name="confirm_remove_title">Remove folder link?</string>
+    <string name="confirm_remove_body">This only removes the shortcut and cached metadata from DriveFolio. Nothing is deleted from Google Drive.</string>
+
+    <!-- Gallery Screen -->
+    <string name="gallery_title">Unified Gallery</string>
+    <string name="filter_all_folders">All Folders</string>
+    <string name="empty_gallery_title">No photos or videos yet</string>
+    <string name="empty_gallery_body">Add a shared folder containing images or videos to build your unified gallery.</string>
+    <string name="cd_video_badge">Video item</string>
+    <string name="cd_media_details">View media details</string>
+    <string name="cd_open_browser">Open in browser</string>
+    <string name="cd_download_file">Download to device</string>
+    <string name="cd_close_viewer">Close viewer</string>
+    <string name="action_download">Download</string>
+    <string name="action_open">Open</string>
+    <string name="action_details">Details</string>
+
+    <!-- Files Screen -->
+    <string name="files_title">Unified Files</string>
+    <string name="hint_search_files">Search files across all folders…</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_date">Modified</string>
+    <string name="sort_size">Size</string>
+    <string name="empty_files_title">No matching files</string>
+    <string name="empty_files_body">Try clearing your search or switching file type filters.</string>
+
+    <!-- File Metadata Sheet -->
+    <string name="metadata_title">File Details</string>
+    <string name="meta_source_folder">Source Folder</string>
+    <string name="meta_type">MIME Type</string>
+    <string name="meta_size">File Size</string>
+    <string name="meta_modified">Last Modified</string>
+    <string name="meta_drive_id">Drive File ID</string>
+    <string name="meta_unknown_size">Unknown size</string>
+    <string name="action_open_externally">Open in Browser</string>
+    <string name="action_download_device">Download to Device</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_api_section">Google Drive API Key</string>
+    <string name="settings_api_desc">Read publicly shared Google Drive folders without Google account sign-in. Your key stays on this device and is never logged.</string>
+    <string name="label_api_key">Drive API Key (override)</string>
+    <string name="hint_api_key">AIza…</string>
+    <string name="cd_toggle_key_visibility">Toggle API key visibility</string>
+    <string name="settings_key_saved">API key saved securely on device.</string>
+    <string name="settings_key_cleared">Cleared custom key.</string>
+    <string name="settings_build_key_detected">A build-config key (DRIVE_API_KEY) is active when the field above is empty.</string>
+    <string name="settings_no_key_active">No API key configured. Preview Mode samples are active.</string>
+    <string name="settings_preview_section">Preview &amp; Sample Data</string>
+    <string name="settings_load_samples">Restore Sample Folders</string>
+    <string name="settings_clear_samples">Remove Sample Folders</string>
+    <string name="settings_guide_title">How to get a free API Key</string>
+    <string name="settings_guide_steps">1. Open Google Cloud Console and select or create a project.\n2. Enable the Google Drive API in APIs &amp; Services > Library.\n3. Go to Credentials > Create Credentials > API Key.\n4. Restrict the key to Google Drive API and paste it above (or in .env as DRIVE_API_KEY).</string>
+    <string name="settings_scope_note">DriveFolio is strictly read-only. It never tracks account storage quota, switches accounts, uploads files, or deletes anything from Google Drive.</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_apply_key">Save Key</string>
+
+    <!-- Messages -->
+    <string name="msg_download_started">Download started — check your Downloads folder.</string>
+    <string name="msg_download_preview">Sample preview item — connect a live Drive link with an API key to download real files.</string>
+    <string name="msg_download_failed">Unable to start download for this file.</string>
+    <string name="msg_open_failed">No app found to open this link.</string>
+    <string name="msg_link_copied">Link copied to clipboard.</string>
+    <string name="msg_folder_refreshed">Folder refreshed.</string>
+    <string name="msg_all_refreshed">All folders refreshed.</string>
+    <string name="msg_samples_restored">Sample folders restored.</string>
+    <string name="msg_samples_removed">Sample folders removed.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "DriveFolio",
+  "description": "Unified read-only Gallery and File Manager across multiple shared Google Drive folder links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
